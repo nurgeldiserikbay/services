@@ -52,22 +52,6 @@ jobs:
           docker compose exec -T backend node -e "fetch('http://127.0.0.1:3001/v1/search?scope=global&q=Demo').then(async r=>{if(!r.ok)throw Error('search HTTP');const x=await r.json();if(!x.items.some(i=>i.title.includes('Demo:')))throw Error('no synthetic result')}).catch(()=>process.exit(1))"
           curl --connect-timeout 2 --max-time 30 --fail --silent http://localhost:3000/ru >/dev/null
           curl --connect-timeout 2 --max-time 30 --fail --silent http://localhost:3000/kk/services/10000000-0000-4000-8000-000000000007 | grep -F 'Demo:'
-      - name: Verify optional local auth stack
-        working-directory: services/demo
-        run: |
-          set -euo pipefail
-          docker compose down
-          node init-auth-env.mjs
-          dc() { docker compose --env-file .env.demo-auth -f compose.yaml -f compose.auth.yaml "$@"; }
-          dc config --quiet
-          dc up -d
-          ready=0
-          for attempt in {1..90}; do
-            if curl --connect-timeout 2 --max-time 20 --fail --silent http://localhost:3000/kk/account/login >/dev/null; then ready=1; break; fi
-            sleep 5
-          done
-          test "$ready" = 1
-          node account-demo-smoke.mjs
       - name: Switch to opt-in account demo
         working-directory: services/demo
         run: |
