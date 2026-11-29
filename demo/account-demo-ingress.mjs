@@ -10,6 +10,10 @@ const server=http.createServer((req,res)=>{
  delete headers['x-services-network-proof'];
  delete headers['x-forwarded-for'];
  delete headers['x-real-ip'];
+ // Request identity-encoded assets: the proxy streams bytes without decoding.
+ headers['accept-encoding']='identity';
+ delete headers.connection;
+ delete headers['proxy-connection'];
  if(req.method==='POST'&&req.url==='/api/account/otp/start'&&headers.origin===origin&&headers['sec-fetch-site']==='same-origin'){
   const ts=String(Date.now());
   headers['x-services-network-proof']='v1.'+digest+'.'+ts+'.'+createHmac('sha256',key).update('services-otp-network:v1\n'+digest+'\n'+ts).digest('hex');
