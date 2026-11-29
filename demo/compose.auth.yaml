@@ -16,6 +16,7 @@ services:
       ACCOUNT_SESSION_HMAC_KEY: ${DEMO_SESSION_KEY:?generate demo keys}
   web:
     ports: !reset []
+    command: ["bash", "-ec", "tar -C /app --exclude=.git --exclude=node_modules --exclude=.next --exclude=.env --exclude='.env.*' -cf - . | tar -C /work -xf -; corepack enable; pnpm install --frozen-lockfile; cd apps/web; exec pnpm dev --webpack --hostname 0.0.0.0 --port 3000"]
     environment:
       SERVICES_WEB_ORIGIN: http://localhost:3000
       SERVICES_WEB_ENABLE_ACCOUNT_LOGIN_BFF: enabled
