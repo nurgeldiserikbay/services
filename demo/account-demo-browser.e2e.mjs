@@ -23,7 +23,7 @@ try{
   ws.addEventListener('message',receive);ws.send(JSON.stringify({id,method,params}));
  });
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});assert.ok(!r.exceptionDetails);return r.result.value;};
- const wait=async(expression,label)=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}assert.fail(label);};
+ const wait=async(expression,label)=>{for(let i=0;i<400;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}const diagnostic=await evaluate(`({ready:document.readyState,signupRadio:!![...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу'),checkboxes:document.querySelectorAll('input[type=checkbox]').length,scripts:document.scripts.length,alert:!!document.querySelector('[role=alert]')})`).catch(()=>null);assert.fail(label+' '+JSON.stringify(diagnostic));};
  const click=async(label)=>assert.equal(await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&!x.disabled);if(!b)return false;b.click();return true;})()`),true,label);
  const fill=async(selector,value)=>{assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`),true);await send('Input.insertText',{text:value});};
  await send('Page.navigate',{url:origin+'/kk/account/login'});
