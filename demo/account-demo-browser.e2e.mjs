@@ -28,7 +28,7 @@ try{
  const fill=async(selector,value)=>{assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`),true);await send('Input.insertText',{text:value});};
  await send('Page.navigate',{url:origin+'/kk/account/login'});
  await wait('!!document.querySelector("#account-contact")','login rendered');
- await wait(`(()=>{if(document.querySelectorAll('input[type=checkbox]').length===2)return true;const l=[...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу');l?.querySelector('input')?.click();return false;})()`,'signup hydrated');
+ await wait(`(()=>{if(document.querySelectorAll('input[type=checkbox]').length===2)return true;const l=[...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу');const input=l?.querySelector('input');if(input){if(input.checked){const other=[...document.querySelectorAll('input[name=purpose]')].find(x=>x!==input);other?.click();}input.click();}return false;})()`,'signup hydrated');
  await fill('#account-contact','demo-'+randomBytes(8).toString('hex')+'@example.test');
  assert.equal(await evaluate(`(()=>{const c=[...document.querySelectorAll('input[type=checkbox]')];if(c.length!==2)return false;c.forEach(x=>{if(!x.checked)x.click();});return true;})()`),true);
  await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Код алу'&&!x.disabled)`,'consent enabled');
