@@ -1,0 +1,53 @@
+# Explicit local-only overlay. Requires Compose v2.24.4+ for !reset.
+services:
+  backend:
+    environment:
+      SERVICES_LOCAL_DEMO: explicit-opt-in
+      SERVICES_ENABLE_ACCOUNT_LOGIN_HTTP: enabled
+      SERVICES_ENABLE_ACCOUNT_SIGNUP_HTTP: enabled
+      SERVICES_ENABLE_ACCOUNT_OTP_DISPATCH_HTTP: enabled
+      ACCOUNT_CURRENT_TERMS_VERSION: demo-terms-v1
+      ACCOUNT_CURRENT_PRIVACY_VERSION: demo-privacy-v1
+      ACCOUNT_LOGIN_BFF_KEY: ${DEMO_LOGIN_KEY:?generate demo keys}
+      ACCOUNT_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?generate demo keys}
+      ACCOUNT_OTP_HMAC_KEY: ${DEMO_OTP_KEY:?generate demo keys}
+      ACCOUNT_CONTACT_HMAC_KEY: ${DEMO_CONTACT_KEY:?generate demo keys}
+      ACCOUNT_CONTACT_ENCRYPTION_KEY: ${DEMO_ENCRYPTION_KEY:?generate demo keys}
+      ACCOUNT_SESSION_HMAC_KEY: ${DEMO_SESSION_KEY:?generate demo keys}
+  web:
+    ports: !reset []
+    environment:
+      SERVICES_WEB_ORIGIN: http://localhost:3000
+      SERVICES_WEB_ENABLE_ACCOUNT_LOGIN_BFF: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_LOGIN_UI: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_SIGNUP: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_OTP_BOOTSTRAP: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_OTP_INIT_BFF: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_OTP_START_HTTP: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_OTP_VERIFY_BFF: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_SESSION_BFF: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_HOME: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_DEVICES_PAGE: enabled
+      SERVICES_WEB_ACCOUNT_LOGIN_BFF_KEY: ${DEMO_LOGIN_KEY:?generate demo keys}
+      SERVICES_WEB_ACCOUNT_SESSION_KEY: ${DEMO_WEB_SESSION_KEY:?generate demo keys}
+      SERVICES_WEB_ACCOUNT_OTP_PREAUTH_KEY: ${DEMO_PREAUTH_KEY:?generate demo keys}
+      SERVICES_WEB_ACCOUNT_OTP_CHALLENGE_KEY: ${DEMO_CHALLENGE_KEY:?generate demo keys}
+      ACCOUNT_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?generate demo keys}
+      ACCOUNT_CURRENT_TERMS_VERSION: demo-terms-v1
+      ACCOUNT_CURRENT_PRIVACY_VERSION: demo-privacy-v1
+      ACCOUNT_TERMS_TEXT_KK: "Тек синтетикалық жергілікті сынақ."
+      ACCOUNT_TERMS_TEXT_RU: "Только локальный синтетический тест."
+      ACCOUNT_PRIVACY_TEXT_KK: "Нақты жеке деректерді енгізбеңіз."
+      ACCOUNT_PRIVACY_TEXT_RU: "Не вводите реальные персональные данные."
+  ingress:
+    image: node:22-bookworm
+    environment:
+      SERVICES_LOCAL_DEMO: explicit-opt-in
+      ACCOUNT_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?generate demo keys}
+    volumes:
+      - ./account-demo-ingress.mjs:/demo/ingress.mjs:ro
+    command: ["node", "/demo/ingress.mjs"]
+    depends_on:
+      - web
+    ports:
+      - "127.0.0.1:3000:3000"
