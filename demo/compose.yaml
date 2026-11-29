@@ -20,6 +20,7 @@ services:
       - ../../services-back:/app:ro
       - backend-work:/work
       - ./seed.sql:/demo/seed.sql:ro
+      - ./account-demo-server.mjs:/demo/account-demo-server.mjs:ro
     environment:
       DATABASE_URL: postgresql://demo:local-demo-only@db:5432/services_demo
       HOST: 0.0.0.0
@@ -29,7 +30,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["bash", "-ec", "tar -C /app --exclude=.git --exclude=node_modules --exclude=.next --exclude=.env --exclude='.env.*' -cf - . | tar -C /work -xf -; cd /work; npm ci --no-audit --no-fund; npm run db:migrate; npm run db:seed:geo; node -e \"const {Client}=require('pg');const fs=require('fs');(async()=>{const db=new Client({connectionString:process.env.DATABASE_URL});await db.connect();try{await db.query(fs.readFileSync('/demo/seed.sql','utf8'))}finally{await db.end()}})().catch(()=>process.exit(1))\"; npm run build; exec npm start"]
+    command: ["bash", "-ec", "tar -C /app --exclude=.git --exclude=node_modules --exclude=.next --exclude=.env --exclude='.env.*' -cf - . | tar -C /work -xf -; cd /work; npm ci --no-audit --no-fund; npm run db:migrate; npm run db:seed:geo; node -e \"const {Client}=require('pg');const fs=require('fs');(async()=>{const db=new Client({connectionString:process.env.DATABASE_URL});await db.connect();try{await db.query(fs.readFileSync('/demo/seed.sql','utf8'))}finally{await db.end()}})().catch(()=>process.exit(1))\"; npm run build; if [ \"$$SERVICES_LOCAL_DEMO\" = explicit-opt-in ]; then cp /demo/account-demo-server.mjs /work/account-demo-server.mjs; exec node /work/account-demo-server.mjs; fi; exec npm start"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/v1/professions').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 10s

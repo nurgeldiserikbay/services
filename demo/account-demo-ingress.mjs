@@ -1,0 +1,22 @@
+import http from 'node:http';
+import {createHmac,randomBytes} from 'node:crypto';
+if(process.env.SERVICES_LOCAL_DEMO!=='explicit-opt-in')throw Error('local demo only');
+const key=Buffer.from(process.env.ACCOUNT_NETWORK_ATTESTATION_KEY??'','base64');
+if(key.length!==32)throw Error('invalid attestation key');
+const origin='http://localhost:3000';
+const digest=randomBytes(32).toString('hex');
+const server=http.createServer((req,res)=>{
+ const headers={...req.headers,host:'localhost:3000'};
+ delete headers['x-services-network-proof'];
+ delete headers['x-forwarded-for'];
+ delete headers['x-real-ip'];
+ if(req.method==='POST'&&req.url==='/api/account/otp/start'&&headers.origin===origin&&headers['sec-fetch-site']==='same-origin'){
+  const ts=String(Date.now());
+  headers['x-services-network-proof']='v1.'+digest+'.'+ts+'.'+createHmac('sha256',key).update('services-otp-network:v1\n'+digest+'\n'+ts).digest('hex');
+ }
+ const upstream=http.request({hostname:'web',port:3000,path:req.url,method:req.method,headers,timeout:30000},reply=>{res.writeHead(reply.statusCode,reply.headers);reply.pipe(res);});
+ upstream.on('timeout',()=>upstream.destroy());
+ upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+ req.pipe(upstream);
+});
+server.listen(3000,'0.0.0.0');
