@@ -68,6 +68,22 @@ jobs:
           done
           test "$ready" = 1
           node account-demo-smoke.mjs
+      - name: Switch to opt-in account demo
+        working-directory: services/demo
+        run: |
+          docker compose down
+          node init-auth-env.mjs
+          docker compose --env-file .env.demo-auth -f compose.yaml -f compose.auth.yaml config --quiet
+          docker compose --env-file .env.demo-auth -f compose.yaml -f compose.auth.yaml up -d
+          ready=0
+          for attempt in {1..90}; do
+            if curl --connect-timeout 2 --max-time 20 --fail --silent http://localhost:3000/kk/account/login >/dev/null; then ready=1; break; fi
+            sleep 5
+          done
+          test "$ready" = 1
+      - name: Verify local account browser flow
+        working-directory: services/demo
+        run: node account-demo-browser.e2e.mjs
       - name: Tear down disposable stack
         if: always()
         working-directory: services/demo
