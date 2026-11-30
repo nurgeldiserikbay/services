@@ -42,7 +42,20 @@ try{
  const fill=async(selector,value)=>{assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`),true);await send('Input.insertText',{text:value});};
  await send('Page.navigate',{url:origin+'/kk/account/login'});
  await wait('!!document.querySelector("#account-contact")','login rendered');
- await wait(`(()=>{if(document.querySelectorAll('input[type=checkbox]').length===2)return true;const l=[...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу');const input=l?.querySelector('input');if(input){if(input.checked){const other=[...document.querySelectorAll('input[name=purpose]')].find(x=>x!==input);other?.click();}input.click();}return false;})()`,'signup hydrated');
+ // Exercise a trusted browser pointer event, not a synthetic DOM click.
+ const selectSignup=async()=>{
+  const point=await evaluate(`(()=>{const l=[...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу');if(!l)return null;l.scrollIntoView({block:'center'});const r=l.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+  assert.ok(point,'signup label visible');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});
+ };
+ for(let attempt=0;attempt<10;attempt++){
+  if(await evaluate("document.querySelectorAll('input[type=checkbox]').length===2"))break;
+  await selectSignup();
+  await new Promise(r=>setTimeout(r,500));
+ }
+ await wait("document.querySelectorAll('input[type=checkbox]').length===2",'signup hydrated after pointer interaction');
  await fill('#account-contact','demo-'+randomBytes(8).toString('hex')+'@example.test');
  assert.equal(await evaluate(`(()=>{const c=[...document.querySelectorAll('input[type=checkbox]')];if(c.length!==2)return false;c.forEach(x=>{if(!x.checked)x.click();});return true;})()`),true);
  await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Код алу'&&!x.disabled)`,'consent enabled');
