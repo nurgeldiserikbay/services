@@ -12,13 +12,15 @@ const server=http.createServer((req,res)=>{
  delete headers['x-real-ip'];
  // Request identity-encoded assets: the proxy streams bytes without decoding.
  headers['accept-encoding']='identity';
- delete headers.connection;
- delete headers['proxy-connection'];
+ // Strip hop-by-hop headers, including any named by Connection.
+ for(const name of String(headers.connection??'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))delete headers[name];
+ for(const name of ['connection','proxy-connection','keep-alive','transfer-encoding','te','trailer','upgrade','proxy-authenticate','proxy-authorization'])delete headers[name];
+ headers['accept-encoding']='identity';
  if(req.method==='POST'&&req.url==='/api/account/otp/start'&&headers.origin===origin&&headers['sec-fetch-site']==='same-origin'){
   const ts=String(Date.now());
   headers['x-services-network-proof']='v1.'+digest+'.'+ts+'.'+createHmac('sha256',key).update('services-otp-network:v1\n'+digest+'\n'+ts).digest('hex');
  }
- const upstream=http.request({hostname:'web',port:3000,path:req.url,method:req.method,headers,timeout:30000},reply=>{reply.on('error',()=>res.destroy());res.writeHead(reply.statusCode,reply.headers);reply.pipe(res);});
+ const upstream=http.request({hostname:'web',port:3000,path:req.url,method:req.method,headers,timeout:30000},reply=>{reply.on('error',()=>res.destroy());const outgoing={...reply.headers};for(const name of String(outgoing.connection??'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))delete outgoing[name];for(const name of ['connection','proxy-connection','keep-alive','transfer-encoding','te','trailer','upgrade','proxy-authenticate','proxy-authorization'])delete outgoing[name];res.writeHead(reply.statusCode,outgoing);reply.pipe(res);});
  upstream.on('timeout',()=>upstream.destroy(Error('demo upstream timeout')));
  upstream.on('error',()=>{if(res.headersSent){res.destroy();return;}res.writeHead(502);res.end();});
  req.on('aborted',()=>upstream.destroy());
