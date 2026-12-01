@@ -79,8 +79,16 @@ try{
  const cookies=(await send('Network.getCookies',{urls:[origin]})).cookies;
  assert.ok(cookies.some(x=>x.name==='__Host-services_account_web'&&x.httpOnly&&x.secure));
  assert.equal(await evaluate('document.cookie.includes("__Host-services_account_web")'),false);
+ await send('Page.reload',{ignoreCache:true});
+ await wait('document.readyState==="complete"&&location.pathname==="/kk/account"&&document.querySelector("h1")?.textContent==="Менің аккаунтым"','session survives full reload');
+ assert.ok((await send('Network.getCookies',{urls:[origin]})).cookies.some(x=>x.name==='__Host-services_account_web'&&x.httpOnly&&x.secure));
+ await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Аккаунттан шығу'&&!x.disabled)`,'logout available');
  await click('Аккаунттан шығу');
  await wait('location.pathname==="/kk"','confirmed logout');
  assert.ok(!(await send('Network.getCookies',{urls:[origin]})).cookies.some(x=>x.name==='__Host-services_account_web'));
- console.log('CI Chrome signup, explicit consent, OTP, account home and logout PASS');
+ await send('Network.setCacheDisabled',{cacheDisabled:true});
+ const denied=await evaluate(`fetch('/kk/account',{cache:'no-store',credentials:'same-origin'}).then(async r=>({status:r.status,body:(await r.text()).includes('Менің аккаунтым')}))`);
+ assert.equal(denied.status,404,'logged-out account must be inaccessible');
+ assert.equal(denied.body,false,'protected account heading must not be served');
+ console.log('CI Chrome signup, explicit consent, OTP, session reload, logout and protected account denial PASS');
 }finally{ws?.close();browser.kill();await new Promise(r=>setTimeout(r,300));await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}
