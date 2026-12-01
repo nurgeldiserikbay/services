@@ -23,13 +23,18 @@ try{
   ws.addEventListener('message',receive);ws.send(JSON.stringify({id,method,params}));
  });
  const failures=[];
+ const accountResponses=[];
+ const accountRequests=new Map();
  const assets=new Map();
  ws.addEventListener('message',event=>{
   const e=JSON.parse(event.data),p=e.params;
   if(e.method==='Network.requestWillBeSent'){
    const u=new URL(p.request.url);
+   if(u.origin===origin&&u.pathname.startsWith('/api/account/'))accountRequests.set(p.requestId,{path:u.pathname,method:p.request.method});
    if(u.origin===origin&&u.pathname.startsWith('/_next/'))assets.set(p.requestId,u.pathname.slice(0,200));
   }
+  if(e.method==='Network.responseReceived'&&accountRequests.has(p.requestId))accountResponses.push({...accountRequests.get(p.requestId),status:p.response.status});
+  if(e.method==='Network.loadingFailed'&&accountRequests.has(p.requestId))accountResponses.push({...accountRequests.get(p.requestId),failed:true});
   if(e.method==='Network.responseReceived'&&assets.has(p.requestId)&&p.response.status>=400)failures.push({asset:assets.get(p.requestId),status:p.response.status});
   if(e.method==='Network.loadingFailed'&&assets.has(p.requestId))failures.push({asset:assets.get(p.requestId),failed:true,blocked:p.blockedReason??null});
   if(e.method==='Runtime.exceptionThrown')failures.push({exception:true,script:p.exceptionDetails.url?.startsWith(origin+'/_next/')?new URL(p.exceptionDetails.url).pathname.slice(0,200):null});
@@ -37,7 +42,7 @@ try{
  await send('Network.enable');
  await send('Runtime.enable');
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});assert.ok(!r.exceptionDetails);return r.result.value;};
- const wait=async(expression,label)=>{for(let i=0;i<400;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}const diagnostic=await evaluate(`({ready:document.readyState,signupRadio:!![...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу'),checkboxes:document.querySelectorAll('input[type=checkbox]').length,scripts:document.scripts.length,alert:!!document.querySelector('[role=alert]')})`).catch(()=>null);assert.fail(label+' '+JSON.stringify({ui:diagnostic,assetFailures:failures.slice(0,20),assetRequests:assets.size}));};
+ const wait=async(expression,label)=>{for(let i=0;i<400;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}const diagnostic=await evaluate(`({ready:document.readyState,signupRadio:!![...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу'),checkboxes:document.querySelectorAll('input[type=checkbox]').length,scripts:document.scripts.length,alert:!!document.querySelector('[role=alert]')})`).catch(()=>null);assert.fail(label+' '+JSON.stringify({ui:diagnostic,assetFailures:failures.slice(0,20),assetRequests:assets.size,accountResponses:accountResponses.slice(-20)}));};
  const pointer=async(point)=>{assert.ok(point,'visible pointer target');await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});};
  const click=async(label)=>{const point=await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&!x.disabled);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null;})()`);assert.ok(point,label);await pointer(point);};
  const fill=async(selector,value)=>{assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`),true);await send('Input.insertText',{text:value});};
@@ -62,8 +67,10 @@ try{
  }
  await wait("[...document.querySelectorAll('input[type=checkbox]')].filter(x=>x.checked).length===2",'explicit consent checked');
  await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Код алу'&&!x.disabled)`,'consent enabled');
+ assert.equal(accountResponses.filter(x=>x.path==='/api/account/otp/start'&&x.method==='POST').length,0,'no OTP request before explicit submission');
  await click('Код алу');
  await wait('!!document.querySelector("#account-code")','OTP form');
+ assert.ok(accountResponses.some(x=>x.path==='/api/account/otp/start'&&x.method==='POST'&&x.status>=200&&x.status<300),'browser OTP start must succeed through ingress');
  const otp=JSON.parse(execFileSync('docker',['compose','--env-file','.env.demo-auth','-f','compose.yaml','-f','compose.auth.yaml','exec','-T','backend','cat','/tmp/services-demo-otp.json'],{encoding:'utf8',timeout:10000}));
  assert.equal(otp.purpose,'SIGN_UP');
  await fill('#account-code',otp.code);
