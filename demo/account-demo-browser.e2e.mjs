@@ -8,7 +8,7 @@ assert.equal(process.env.CI,'true');
 const profile=await mkdtemp(join(tmpdir(),'services-account-chrome-'));
 const browser=spawn(process.env.CHROME_BIN??'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
 const origin='http://localhost:3000';
-let ws;
+let ws,browserSocket,secondSocket;
 try{
  let port;
  for(let i=0;i<200&&!port;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);}catch{}if(!port)await new Promise(r=>setTimeout(r,100));}
@@ -17,10 +17,10 @@ try{
  ws=new WebSocket(targets.find(x=>x.type==='page').webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
  let seq=0;
- const send=(method,params={})=>new Promise((resolve,reject)=>{
-  const id=++seq;const timer=setTimeout(()=>{ws.removeEventListener('message',receive);reject(Error('Chrome timeout '+method));},10000);
-  function receive(event){const r=JSON.parse(event.data);if(r.id!==id)return;clearTimeout(timer);ws.removeEventListener('message',receive);if(r.error)reject(Error(method));else resolve(r.result);}
-  ws.addEventListener('message',receive);ws.send(JSON.stringify({id,method,params}));
+ const send=(method,params={},socket=ws)=>new Promise((resolve,reject)=>{
+  const id=++seq;const timer=setTimeout(()=>{socket.removeEventListener('message',receive);reject(Error('Chrome timeout '+method));},10000);
+  function receive(event){const r=JSON.parse(event.data);if(r.id!==id)return;clearTimeout(timer);socket.removeEventListener('message',receive);if(r.error)reject(Error(method));else resolve(r.result);}
+  socket.addEventListener('message',receive);socket.send(JSON.stringify({id,method,params}));
  });
  const failures=[];
  const accountResponses=[];
@@ -60,7 +60,8 @@ try{
   await new Promise(r=>setTimeout(r,500));
  }
  await wait("document.querySelectorAll('input[type=checkbox]').length===2",'signup hydrated after pointer interaction');
- await fill('#account-contact','demo-'+randomBytes(8).toString('hex')+'@example.test');
+ const email='demo-'+randomBytes(8).toString('hex')+'@example.test';
+ await fill('#account-contact',email);
  for(let index=0;index<2;index++){
   const point=await evaluate(`(()=>{const e=document.querySelectorAll('input[type=checkbox]')[${index}];if(!e||e.checked)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
   assert.ok(point,'consent must initially be unchecked');await pointer(point);
@@ -86,6 +87,38 @@ try{
  await wait('location.pathname==="/kk/account/devices"&&document.querySelector("h1")?.textContent==="Сессияларды басқару"','protected devices page');
  await wait(`(()=>{const section=document.querySelector('[aria-labelledby="account-device-title"]');return !!section&&[...section.querySelectorAll('li span')].some(x=>x.textContent.trim()==='Осы құрылғы');})()`,'current device loaded');
  assert.equal(await evaluate(`(()=>{const section=document.querySelector('[aria-labelledby="account-device-title"]');const current=[...section.querySelectorAll('li')].filter(x=>[...x.querySelectorAll('span')].some(s=>s.textContent.trim()==='Осы құрылғы'));return current.length===1&&!current[0].querySelector('button');})()`),true,'current session cannot be revoked from device list');
+ const firstSocket=ws;
+ const browserPath=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[1];
+ const connect=async url=>{const socket=new WebSocket(url);await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{socket.close();reject(Error('Chrome socket open timeout'));},10000);socket.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});socket.addEventListener('error',()=>{clearTimeout(timer);reject(Error('Chrome socket failed'));},{once:true});});return socket;};
+ browserSocket=await connect('ws://127.0.0.1:'+port+browserPath);
+ const {browserContextId}=await send('Target.createBrowserContext',{},browserSocket);
+ const {targetId}=await send('Target.createTarget',{url:'about:blank',browserContextId},browserSocket);
+ secondSocket=await connect('ws://127.0.0.1:'+port+'/devtools/page/'+targetId);
+ ws=secondSocket;
+ await send('Network.enable');
+ await send('Runtime.enable');
+ assert.ok(!(await send('Network.getCookies',{urls:[origin]})).cookies.some(x=>x.name==='__Host-services_account_web'),'independent cookie jar');
+ await send('Page.navigate',{url:origin+'/kk/account/login'});
+ await wait('!!document.querySelector("#account-contact")','second login rendered');
+ await fill('#account-contact',email);
+ await click('Код алу');
+ await wait('!!document.querySelector("#account-code")','second OTP form');
+ const loginOtp=JSON.parse(execFileSync('docker',['compose','--env-file','.env.demo-auth','-f','compose.yaml','-f','compose.auth.yaml','exec','-T','backend','cat','/tmp/services-demo-otp.json'],{encoding:'utf8',timeout:10000}));
+ assert.equal(loginOtp.purpose,'SIGN_IN');
+ await fill('#account-code',loginOtp.code);
+ await click('Растау');
+ await wait('location.pathname==="/kk/account"&&document.querySelector("h1")?.textContent==="Менің аккаунтым"','second session authenticated');
+ ws=firstSocket;
+ await click('Жаңарту');
+ await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Шығару'&&!x.disabled)`,'other device available');
+ await click('Шығару');
+ await wait(`(()=>{const s=document.querySelector('[aria-labelledby="account-device-title"]');return !!s&&s.querySelectorAll('li').length===1&&[...s.querySelectorAll('li span')].some(x=>x.textContent.trim()==='Осы құрылғы')&&!s.querySelector('[role=alert]');})()`,'revoked device removed from fresh inventory');
+ ws=secondSocket;
+ const revokedStatus=await evaluate(`fetch('/api/account/sessions',{cache:'no-store',credentials:'same-origin'}).then(r=>r.status)`);
+ assert.equal(revokedStatus,401,'revoked session loses API access');
+ ws=firstSocket;
+ secondSocket.close();
+ await send('Target.disposeBrowserContext',{browserContextId},browserSocket);
  await click('Жаңарту');
  await wait(`(()=>{const section=document.querySelector('[aria-labelledby="account-device-title"]');return !!section&&[...section.querySelectorAll('li span')].some(x=>x.textContent.trim()==='Осы құрылғы')&&!section.querySelector('[role=alert]');})()`,'device refresh retains current session');
  await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Аккаунттан шығу'&&!x.disabled)`,'logout available');
@@ -100,4 +133,4 @@ try{
  assert.equal(deniedDevices.status,404,'logged-out devices page must be inaccessible');
  assert.equal(deniedDevices.body,false,'private device controls must not be served');
  console.log('CI Chrome signup, OTP, session reload, devices, refresh, logout and protected page denial PASS');
-}finally{ws?.close();browser.kill();await new Promise(r=>setTimeout(r,300));await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}
+}finally{secondSocket?.close();browserSocket?.close();ws?.close();browser.kill();await new Promise(r=>setTimeout(r,300));await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}
