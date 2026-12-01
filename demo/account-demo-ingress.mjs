@@ -18,9 +18,11 @@ const server=http.createServer((req,res)=>{
   const ts=String(Date.now());
   headers['x-services-network-proof']='v1.'+digest+'.'+ts+'.'+createHmac('sha256',key).update('services-otp-network:v1\n'+digest+'\n'+ts).digest('hex');
  }
- const upstream=http.request({hostname:'web',port:3000,path:req.url,method:req.method,headers,timeout:30000},reply=>{res.writeHead(reply.statusCode,reply.headers);reply.pipe(res);});
- upstream.on('timeout',()=>upstream.destroy());
- upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+ const upstream=http.request({hostname:'web',port:3000,path:req.url,method:req.method,headers,timeout:30000},reply=>{reply.on('error',()=>res.destroy());res.writeHead(reply.statusCode,reply.headers);reply.pipe(res);});
+ upstream.on('timeout',()=>upstream.destroy(Error('demo upstream timeout')));
+ upstream.on('error',()=>{if(res.headersSent){res.destroy();return;}res.writeHead(502);res.end();});
+ req.on('aborted',()=>upstream.destroy());
+ res.on('close',()=>{if(!res.writableFinished)upstream.destroy();});
  req.pipe(upstream);
 });
 server.listen(3000,'0.0.0.0');
