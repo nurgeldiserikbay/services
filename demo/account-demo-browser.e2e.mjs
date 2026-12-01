@@ -38,7 +38,8 @@ try{
  await send('Runtime.enable');
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});assert.ok(!r.exceptionDetails);return r.result.value;};
  const wait=async(expression,label)=>{for(let i=0;i<400;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}const diagnostic=await evaluate(`({ready:document.readyState,signupRadio:!![...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу'),checkboxes:document.querySelectorAll('input[type=checkbox]').length,scripts:document.scripts.length,alert:!!document.querySelector('[role=alert]')})`).catch(()=>null);assert.fail(label+' '+JSON.stringify({ui:diagnostic,assetFailures:failures.slice(0,20),assetRequests:assets.size}));};
- const click=async(label)=>assert.equal(await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&!x.disabled);if(!b)return false;b.click();return true;})()`),true,label);
+ const pointer=async(point)=>{assert.ok(point,'visible pointer target');await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});};
+ const click=async(label)=>{const point=await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&!x.disabled);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null;})()`);assert.ok(point,label);await pointer(point);};
  const fill=async(selector,value)=>{assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`),true);await send('Input.insertText',{text:value});};
  await send('Page.navigate',{url:origin+'/kk/account/login'});
  await wait('!!document.querySelector("#account-contact")','login rendered');
@@ -46,9 +47,7 @@ try{
  const selectSignup=async()=>{
   const point=await evaluate(`(()=>{const l=[...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу');if(!l)return null;l.scrollIntoView({block:'center'});const r=l.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
   assert.ok(point,'signup label visible');
-  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
-  await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
-  await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});
+  await pointer(point);
  };
  for(let attempt=0;attempt<10;attempt++){
   if(await evaluate("document.querySelectorAll('input[type=checkbox]').length===2"))break;
@@ -57,7 +56,11 @@ try{
  }
  await wait("document.querySelectorAll('input[type=checkbox]').length===2",'signup hydrated after pointer interaction');
  await fill('#account-contact','demo-'+randomBytes(8).toString('hex')+'@example.test');
- assert.equal(await evaluate(`(()=>{const c=[...document.querySelectorAll('input[type=checkbox]')];if(c.length!==2)return false;c.forEach(x=>{if(!x.checked)x.click();});return true;})()`),true);
+ for(let index=0;index<2;index++){
+  const point=await evaluate(`(()=>{const e=document.querySelectorAll('input[type=checkbox]')[${index}];if(!e||e.checked)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+  assert.ok(point,'consent must initially be unchecked');await pointer(point);
+ }
+ await wait("[...document.querySelectorAll('input[type=checkbox]')].filter(x=>x.checked).length===2",'explicit consent checked');
  await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Код алу'&&!x.disabled)`,'consent enabled');
  await click('Код алу');
  await wait('!!document.querySelector("#account-code")','OTP form');
