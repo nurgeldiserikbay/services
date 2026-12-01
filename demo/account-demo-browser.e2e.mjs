@@ -82,6 +82,12 @@ try{
  await send('Page.reload',{ignoreCache:true});
  await wait('document.readyState==="complete"&&location.pathname==="/kk/account"&&document.querySelector("h1")?.textContent==="Менің аккаунтым"','session survives full reload');
  assert.ok((await send('Network.getCookies',{urls:[origin]})).cookies.some(x=>x.name==='__Host-services_account_web'&&x.httpOnly&&x.secure));
+ await send('Page.navigate',{url:origin+'/kk/account/devices'});
+ await wait('location.pathname==="/kk/account/devices"&&document.querySelector("h1")?.textContent==="Сессияларды басқару"','protected devices page');
+ await wait(`(()=>{const section=document.querySelector('[aria-labelledby="account-device-title"]');return !!section&&[...section.querySelectorAll('li span')].some(x=>x.textContent.trim()==='Осы құрылғы');})()`,'current device loaded');
+ assert.equal(await evaluate(`(()=>{const section=document.querySelector('[aria-labelledby="account-device-title"]');const current=[...section.querySelectorAll('li')].filter(x=>[...x.querySelectorAll('span')].some(s=>s.textContent.trim()==='Осы құрылғы'));return current.length===1&&!current[0].querySelector('button');})()`),true,'current session cannot be revoked from device list');
+ await click('Жаңарту');
+ await wait(`(()=>{const section=document.querySelector('[aria-labelledby="account-device-title"]');return !!section&&[...section.querySelectorAll('li span')].some(x=>x.textContent.trim()==='Осы құрылғы')&&!section.querySelector('[role=alert]');})()`,'device refresh retains current session');
  await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Аккаунттан шығу'&&!x.disabled)`,'logout available');
  await click('Аккаунттан шығу');
  await wait('location.pathname==="/kk"','confirmed logout');
@@ -90,5 +96,8 @@ try{
  const denied=await evaluate(`fetch('/kk/account',{cache:'no-store',credentials:'same-origin'}).then(async r=>({status:r.status,body:(await r.text()).includes('Менің аккаунтым')}))`);
  assert.equal(denied.status,404,'logged-out account must be inaccessible');
  assert.equal(denied.body,false,'protected account heading must not be served');
- console.log('CI Chrome signup, explicit consent, OTP, session reload, logout and protected account denial PASS');
+ const deniedDevices=await evaluate(`fetch('/kk/account/devices',{cache:'no-store',credentials:'same-origin'}).then(async r=>({status:r.status,body:(await r.text()).includes('Сессияларды басқару')}))`);
+ assert.equal(deniedDevices.status,404,'logged-out devices page must be inaccessible');
+ assert.equal(deniedDevices.body,false,'private device controls must not be served');
+ console.log('CI Chrome signup, OTP, session reload, devices, refresh, logout and protected page denial PASS');
 }finally{ws?.close();browser.kill();await new Promise(r=>setTimeout(r,300));await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}
