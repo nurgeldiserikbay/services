@@ -106,6 +106,13 @@ try{
  await send('Page.navigate',{url:origin+'/kk/account/profiles'});
  await wait(`[...document.querySelectorAll('article h2')].some(x=>x.textContent===${JSON.stringify(title)})`,'profile edit persists after navigation');
  assert.equal(await evaluate(`!!document.querySelector('#profile-profession option[value="10000000-0000-4000-8000-000000000003"]')`),false,'owned profession no longer offered for creation');
+ const previewPath=await evaluate(`(()=>{const a=[...document.querySelectorAll('article a')].find(x=>x.textContent.trim()==='Алдын ала көру');return a?new URL(a.href).pathname:null;})()`);
+ assert.ok(previewPath&&/^\/kk\/account\/profiles\/[0-9a-f-]+\/preview$/.test(previewPath),'owner preview route');
+ await send('Page.navigate',{url:origin+previewPath});
+ await wait(`document.querySelector('h1')?.textContent==='Профильді алдын ала көру'`,'profile preview rendered');
+ assert.equal(await evaluate(`document.querySelector('section[aria-label="Өңделетін нұсқа"] h3')?.textContent===${JSON.stringify(title)}`),true,'preview shows saved draft');
+ assert.equal(await evaluate(`document.querySelector('section[aria-label="Жарияланған нұсқа"] p')?.textContent==='Әлі жарияланбаған.'`),true,'draft remains unpublished');
+ assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Профильді жариялау')`),false,'publication remains default-off pending release review');
  await send('Page.navigate',{url:origin+'/kk/account/devices'});
  await wait('location.pathname==="/kk/account/devices"&&document.querySelector("h1")?.textContent==="Сессияларды басқару"','protected devices page');
  await wait(`(()=>{const section=document.querySelector('[aria-labelledby="account-device-title"]');return !!section&&[...section.querySelectorAll('li span')].some(x=>x.textContent.trim()==='Осы құрылғы');})()`,'current device loaded');
@@ -152,6 +159,9 @@ try{
  const denied=await evaluate(`fetch('/kk/account',{cache:'no-store',credentials:'same-origin'}).then(async r=>({status:r.status,body:(await r.text()).includes('Менің аккаунтым')}))`);
  assert.equal(denied.status,404,'logged-out account must be inaccessible');
  assert.equal(denied.body,false,'protected account heading must not be served');
+ const deniedPreview=await evaluate(`fetch(${JSON.stringify(previewPath)},{cache:'no-store',credentials:'same-origin'}).then(async r=>({status:r.status,containsDraft:(await r.text()).includes(${JSON.stringify(title)})}))`);
+ assert.equal(deniedPreview.status,404,'anonymous preview denied');
+ assert.equal(deniedPreview.containsDraft,false,'private draft title not disclosed');
  const deniedDevices=await evaluate(`fetch('/kk/account/devices',{cache:'no-store',credentials:'same-origin'}).then(async r=>({status:r.status,body:(await r.text()).includes('Сессияларды басқару')}))`);
  assert.equal(deniedDevices.status,404,'logged-out devices page must be inaccessible');
  assert.equal(deniedDevices.body,false,'private device controls must not be served');
