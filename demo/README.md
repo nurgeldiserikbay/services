@@ -34,9 +34,9 @@ For a disposable reset, append -v (deletes local demo data). Do not regenerate k
 Covers the whole path in one stack: registration by email code, a professional profile, an online or in-person offer in a city, moderation, publication, public search, a guest request confirmed by a one-time code, and the seller accepting it. Requires Node 22, Docker Compose v2.24.4 or later, and the backend/frontend branches that add `OTP_DELIVERY_MODE`, profile moderation intake, in-person offers and `scripts/demo-moderation.ts`. Use only synthetic data. Stop other demo modes first.
 
     node init-journey-env.mjs
-    docker compose --env-file .env.demo-journey -f compose.yaml -f compose.journey.yaml up -d db backend web ingress
+    docker compose --env-file .env.demo-journey -f compose.yaml -f compose.journey.yaml up -d db backend guest-bridge web ingress
 
-Open http://localhost:3000/ru. One-time codes for both accounts and guests are written to a local outbox, never sent anywhere. Read the latest one with:
+Open http://localhost:3000/ru. One-time codes for both accounts and guests are written to a local outbox, never sent anywhere. Read the latest one with: The ingress signs account code requests and `guest-bridge` signs guest code requests between the web server and the backend, the same way the repositories' CI does.
 
     docker compose --env-file .env.demo-journey -f compose.yaml -f compose.journey.yaml exec -T backend tail -n 3 /demo-outbox/otp.jsonl
 

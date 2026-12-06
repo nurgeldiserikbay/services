@@ -5,7 +5,7 @@ if(process.env.SERVICES_LOCAL_DEMO!=='explicit-opt-in')throw Error('local demo o
 const key=Buffer.from(process.env.ACCOUNT_NETWORK_ATTESTATION_KEY??'','base64');
 if(key.length!==32)throw Error('invalid attestation key');
 const origin='http://localhost:3000';
-const SIGNED=new Set(['/api/account/otp/start','/api/guest-requests/challenges/start']);
+const SIGNED=new Set(['/api/account/otp/start']);
 const UPSTREAM_HOST=process.env.DEMO_WEB_HOST??'web';
 const UPSTREAM_PORT=Number(process.env.DEMO_WEB_PORT??3000);
 const digest=randomBytes(32).toString('hex');
