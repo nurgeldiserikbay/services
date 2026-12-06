@@ -54,4 +54,11 @@ Suggested walk-through:
 5. In a private window, search for the offer with the city filter, open it, leave a request as a guest with `demo-guest@example.test` and the code from the outbox.
 6. Back as the seller, open `/ru/seller/requests` and accept the request.
 
+Companies (needs the `feat/companies` backend and frontend branches):
+
+7. Register `demo-owner@example.test`, open `/ru/account/organizations`, create a company, send it for verification and approve the case with the script. The company page becomes public.
+8. On the company's Team page, paste the seller's public page link and invite them.
+9. As the seller, open `/ru/account/affiliations`, accept, and choose which fields of the page this company may show.
+10. As the owner, choose among those fields on the Team page and add a role. The card appears on the public company page, with a link to the seller's personal page.
+
 Account codes can be re-requested only after a short cooldown; wait about a minute between two sign-ins of the same address. Stop with `down`; append `-v` for a disposable reset. This is a development stack, not a deployment: keys are local, terms texts are placeholders and no real delivery provider is configured.
