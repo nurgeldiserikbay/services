@@ -54,7 +54,10 @@ try{
   assert.ok(point,'signup label visible');
   await pointer(point);
  };
- for(let attempt=0;attempt<10;attempt++){
+ // A click that lands before the dev client hydrates is lost, and a cold
+ // next dev compile can take far longer than 5s in CI. Keep clicking until
+ // React renders the signup consents or the 60s budget runs out.
+ for(let attempt=0;attempt<120;attempt++){
   if(await evaluate("document.querySelectorAll('input[type=checkbox]').length===2"))break;
   await selectSignup();
   await new Promise(r=>setTimeout(r,500));
@@ -91,7 +94,8 @@ try{
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
  // Select the exact seeded profession if keyboard navigation did not reach it.
- await evaluate(`(()=>{const e=document.querySelector('#profile-profession');if(e.value!==${JSON.stringify(profession)}){e.value=${JSON.stringify(profession)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()`);
+ // Use the native setter so React's controlled select sees the change.
+ await evaluate(`(()=>{const e=document.querySelector('#profile-profession');if(e.value!==${JSON.stringify(profession)}){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(profession)});e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()`);
  await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Профиль жасау'&&!x.disabled)`,'profile submission ready');
  await click('Профиль жасау');
  await wait(`!!document.querySelector('article input[id^="title-"]')`,'created profile rendered');
