@@ -36,7 +36,7 @@ Covers the whole path in one stack: registration by email code, a professional p
     node init-journey-env.mjs
     docker compose --env-file .env.demo-journey -f compose.yaml -f compose.journey.yaml up -d db backend guest-bridge web ingress
 
-Open http://localhost:3000/ru. One-time codes for both accounts and guests are written to a local outbox, never sent anywhere. Read the latest one with: The ingress signs account code requests and `guest-bridge` signs guest code requests between the web server and the backend, the same way the repositories' CI does.
+Open http://localhost:3000/ru. The ingress signs account code requests and `guest-bridge` signs guest code requests between the web server and the backend, the same way the repositories' CI does. One-time codes for both accounts and guests are written to a local outbox, never sent anywhere. Read the latest one with:
 
     docker compose --env-file .env.demo-journey -f compose.yaml -f compose.journey.yaml exec -T backend tail -n 3 /demo-outbox/otp.jsonl
 
