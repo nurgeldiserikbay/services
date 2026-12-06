@@ -11,8 +11,10 @@ const LISTEN_PORT=Number(process.env.DEMO_BRIDGE_PORT??3011);
 const digest=randomBytes(32).toString('hex');
 const server=http.createServer((req,res)=>{
  const headers={...req.headers,host:UPSTREAM_HOST+':'+UPSTREAM_PORT};
- delete headers['x-services-network-proof'];
+ // Only guest OTP starts get a proof here; other requests (such as account
+ // OTP starts already signed at the ingress) pass through unchanged.
  if(req.method==='POST'&&req.url==='/v1/guest-requests/challenges'){
+  delete headers['x-services-network-proof'];
   const ts=String(Date.now());
   headers['x-services-network-proof']='v1.'+digest+'.'+ts+'.'+createHmac('sha256',key).update('services-otp-network:v1\n'+digest+'\n'+ts).digest('hex');
  }
