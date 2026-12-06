@@ -23,6 +23,7 @@ try{
   socket.addEventListener('message',receive);socket.send(JSON.stringify({id,method,params}));
  });
  const failures=[];
+ const consoleErrors=[];
  const accountResponses=[];
  const accountRequests=new Map();
  const assets=new Map();
@@ -37,12 +38,15 @@ try{
   if(e.method==='Network.loadingFailed'&&accountRequests.has(p.requestId))accountResponses.push({...accountRequests.get(p.requestId),failed:true});
   if(e.method==='Network.responseReceived'&&assets.has(p.requestId)&&p.response.status>=400)failures.push({asset:assets.get(p.requestId),status:p.response.status});
   if(e.method==='Network.loadingFailed'&&assets.has(p.requestId))failures.push({asset:assets.get(p.requestId),failed:true,blocked:p.blockedReason??null});
+  if(e.method==='Runtime.consoleAPICalled'&&['error','warning'].includes(p.type))consoleErrors.push(p.type+': '+(p.args??[]).map(a=>String(a.value??a.description??'')).join(' ').slice(0,300));
+  if(e.method==='Log.entryAdded'&&['error','warning'].includes(p.entry.level))consoleErrors.push('log '+p.entry.level+': '+String(p.entry.text).slice(0,300)+' '+String(p.entry.url??'').slice(0,120));
   if(e.method==='Runtime.exceptionThrown')failures.push({exception:true,script:p.exceptionDetails.url?.startsWith(origin+'/_next/')?new URL(p.exceptionDetails.url).pathname.slice(0,200):null});
  });
  await send('Network.enable');
  await send('Runtime.enable');
+ await send('Log.enable');
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});assert.ok(!r.exceptionDetails);return r.result.value;};
- const wait=async(expression,label)=>{for(let i=0;i<400;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}const diagnostic=await evaluate(`({ready:document.readyState,signupRadio:!![...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу'),checkboxes:document.querySelectorAll('input[type=checkbox]').length,scripts:document.scripts.length,alert:!!document.querySelector('[role=alert]')})`).catch(()=>null);assert.fail(label+' '+JSON.stringify({ui:diagnostic,assetFailures:failures.slice(0,20),assetRequests:assets.size,accountResponses:accountResponses.slice(-20)}));};
+ const wait=async(expression,label)=>{for(let i=0;i<400;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}const diagnostic=await evaluate(`({ready:document.readyState,signupRadio:!![...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу'),checkboxes:document.querySelectorAll('input[type=checkbox]').length,scripts:document.scripts.length,alert:!!document.querySelector('[role=alert]')})`).catch(()=>null);assert.fail(label+' '+JSON.stringify({ui:diagnostic,assetFailures:failures.slice(0,20),assetRequests:assets.size,accountResponses:accountResponses.slice(-20),console:consoleErrors.slice(-15)}));};
  const pointer=async(point)=>{assert.ok(point,'visible pointer target');await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});};
  const click=async(label)=>{const point=await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&!x.disabled);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null;})()`);assert.ok(point,label);await pointer(point);};
  const fill=async(selector,value)=>{assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`),true);await send('Input.insertText',{text:value});};
