@@ -163,7 +163,7 @@ try{
  await wait(`(()=>{const s=document.querySelector('[aria-labelledby="account-device-title"]');return !!s&&s.querySelectorAll('li').length===1&&[...s.querySelectorAll('li span')].some(x=>x.textContent.trim()==='Осы құрылғы')&&!s.querySelector('[role=alert]');})()`,'revoked device removed from fresh inventory');
  ws=secondSocket;
  const revokedStatus=await evaluate(`fetch('/api/account/sessions',{cache:'no-store',credentials:'same-origin'}).then(r=>r.status)`);
- assert.equal(revokedStatus,401,'revoked session loses API access');
+ assert.equal(revokedStatus,401,'revoked session loses API access (got '+revokedStatus+')');
  ws=firstSocket;
  secondSocket.close();
  await send('Target.disposeBrowserContext',{browserContextId},browserSocket);
