@@ -138,8 +138,18 @@ try{
  assert.ok(!(await send('Network.getCookies',{urls:[origin]})).cookies.some(x=>x.name==='__Host-services_account_web'),'independent cookie jar');
  await send('Page.navigate',{url:origin+'/kk/account/login'});
  await wait('!!document.querySelector("#account-contact")','second login rendered');
- await fill('#account-contact',email);
- await click('Код алу');
+ // As with signup, a click before the fresh page hydrates is lost. Retry until
+ // the code form appears; a server refusal (alert, e.g. resend cooldown) waits
+ // out the cooldown once before retrying.
+ let cooldownWaited=false;
+ for(let attempt=0;attempt<60;attempt++){
+  if(await evaluate('!!document.querySelector("#account-code")'))break;
+  if(!cooldownWaited&&await evaluate('!!document.querySelector("[role=alert]")')){cooldownWaited=true;await new Promise(r=>setTimeout(r,65000));}
+  if(await evaluate('document.querySelector("#account-contact")?.value===""'))await fill('#account-contact',email);
+  const point=await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Код алу'&&!x.disabled);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null;})()`);
+  if(point)await pointer(point);
+  await new Promise(r=>setTimeout(r,1000));
+ }
  await wait('!!document.querySelector("#account-code")','second OTP form');
  const loginOtp=JSON.parse(execFileSync('docker',['compose','--env-file','.env.demo-auth','-f','compose.yaml','-f','compose.auth.yaml','exec','-T','backend','cat','/tmp/services-demo-otp.json'],{encoding:'utf8',timeout:10000}));
  assert.equal(loginOtp.purpose,'SIGN_IN');
