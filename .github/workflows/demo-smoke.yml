@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: nurgeldiserikbay/services-front
-          ref: 01ba1fddae82b54078c20c5eca30c9510080b04b
+          ref: 0fe00d1472e1365eb41857c6c0d8e60fd169ad63
           path: services-front
           persist-credentials: false
       - uses: actions/checkout@v4
