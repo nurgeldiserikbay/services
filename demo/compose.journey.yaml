@@ -59,6 +59,9 @@ services:
       GUEST_CANCEL_LEDGER_HMAC_KEY: ${DEMO_GUEST_CANCEL_LEDGER_KEY:?run node init-journey-env.mjs}
   web:
     ports: !reset []
+    depends_on:
+      guest-bridge:
+        condition: service_started
     command: ["bash", "-ec", "tar -C /app --exclude=.git --exclude=node_modules --exclude=.next --exclude=.env --exclude='.env.*' -cf - . | tar -C /work -xf -; corepack enable; pnpm install --frozen-lockfile; cd apps/web; exec pnpm dev --webpack --hostname 0.0.0.0 --port 3000"]
     environment:
       SERVICES_WEB_ORIGIN: http://localhost:3000
@@ -120,6 +123,7 @@ services:
       SERVICES_WEB_ACCOUNT_SESSION_KEY: ${DEMO_WEB_SESSION_KEY:?run node init-journey-env.mjs}
       SERVICES_WEB_ACCOUNT_OTP_PREAUTH_KEY: ${DEMO_PREAUTH_KEY:?run node init-journey-env.mjs}
       SERVICES_WEB_ACCOUNT_OTP_CHALLENGE_KEY: ${DEMO_CHALLENGE_KEY:?run node init-journey-env.mjs}
+      SERVICES_API_BASE_URL: http://guest-bridge:3011/v1
       SERVICES_WEB_GUEST_SESSION_KEY: ${DEMO_WEB_GUEST_SESSION_KEY:?run node init-journey-env.mjs}
       ACCOUNT_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
       GUEST_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
@@ -133,7 +137,7 @@ services:
     image: node:22-bookworm
     environment:
       SERVICES_LOCAL_DEMO: explicit-opt-in
-      # One ingress key signs both account and guest OTP starts in this demo.
+      # The ingress signs account OTP starts; guest-bridge signs guest OTP starts.
       ACCOUNT_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
     volumes:
       - ./account-demo-ingress.mjs:/demo/ingress.mjs:ro
@@ -142,5 +146,15 @@ services:
       - web
     ports:
       - "127.0.0.1:3000:3000"
+  guest-bridge:
+    image: node:22-bookworm
+    environment:
+      SERVICES_LOCAL_DEMO: explicit-opt-in
+      GUEST_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
+    volumes:
+      - ./guest-otp-bridge.mjs:/demo/guest-otp-bridge.mjs:ro
+    command: ["node", "/demo/guest-otp-bridge.mjs"]
+    depends_on:
+      - backend
 volumes:
   demo-outbox:
