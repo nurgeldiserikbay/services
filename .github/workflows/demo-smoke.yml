@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: nurgeldiserikbay/services-front
-          ref: d95729feb743f7bfa69289ded30f42278bf507e2  # services-front PR #290; repin to main once it merges
+          ref: 963d81e543174e1e05859bcc97b4a73f2accc1c7  # services-front PR #290; repin to main once it merges
           path: services-front
           persist-credentials: false
       - uses: actions/checkout@v4
