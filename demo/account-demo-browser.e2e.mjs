@@ -175,7 +175,7 @@ try{
  assert.ok(!(await send('Network.getCookies',{urls:[origin]})).cookies.some(x=>x.name==='__Host-services_account_web'));
  await send('Network.setCacheDisabled',{cacheDisabled:true});
  const denied=await evaluate(`fetch('/kk/account',{cache:'no-store',credentials:'same-origin'}).then(async r=>({status:r.status,body:(await r.text()).includes('Менің аккаунтым')}))`);
- assert.equal(denied.status,404,'logged-out account must be inaccessible');
+ assert.equal(denied.status,404,'logged-out account must be inaccessible (got '+denied.status+', heading served: '+denied.body+')');
  assert.equal(denied.body,false,'protected account heading must not be served');
  const deniedPreview=await evaluate(`fetch(${JSON.stringify(previewPath)},{cache:'no-store',credentials:'same-origin'}).then(async r=>({status:r.status,containsDraft:(await r.text()).includes(${JSON.stringify(title)})}))`);
  assert.equal(deniedPreview.status,404,'anonymous preview denied');
