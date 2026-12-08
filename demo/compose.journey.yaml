@@ -1,0 +1,160 @@
+# Explicit local-only overlay: the whole seller and customer journey.
+# Use with compose.yaml (not with compose.auth.yaml). Requires Compose v2.24.4+ for !reset.
+# OTP codes go to a local outbox file (OTP_DELIVERY_MODE=dev-outbox, development only);
+# nothing is sent to a real email or SMS provider.
+services:
+  backend:
+    volumes:
+      - demo-outbox:/demo-outbox
+    # Same build as compose.yaml, but starts the real server: OTP delivery is configured, not patched.
+    command: ["bash", "-ec", "tar -C /app --exclude=.git --exclude=node_modules --exclude=.next --exclude=.env --exclude='.env.*' -cf - . | tar -C /work -xf -; cd /work; npm ci --no-audit --no-fund; npm run db:migrate; npm run db:seed:geo; node -e \"const {Client}=require('pg');const fs=require('fs');(async()=>{const db=new Client({connectionString:process.env.DATABASE_URL});await db.connect();try{await db.query(fs.readFileSync('/demo/seed.sql','utf8'))}finally{await db.end()}})().catch(()=>process.exit(1))\"; npm run build; exec npm start"]
+    environment:
+      SERVICES_LOCAL_DEMO: explicit-opt-in
+      OTP_DELIVERY_MODE: dev-outbox
+      OTP_DEV_OUTBOX_FILE: /demo-outbox/otp.jsonl
+      ACCOUNT_CURRENT_TERMS_VERSION: demo-terms-v1
+      ACCOUNT_CURRENT_PRIVACY_VERSION: demo-privacy-v1
+      SERVICES_ENABLE_ACCOUNT_LOGIN_HTTP: enabled
+      SERVICES_ENABLE_ACCOUNT_OTP_DISPATCH_HTTP: enabled
+      SERVICES_ENABLE_ACCOUNT_SIGNUP_HTTP: enabled
+      SERVICES_ENABLE_CUSTOMER_REVIEW_ELIGIBILITY_HTTP: enabled
+      SERVICES_ENABLE_CUSTOMER_REVIEW_HTTP: enabled
+      SERVICES_ENABLE_GUEST_COMPLETION_HTTP: enabled
+      SERVICES_ENABLE_GUEST_CREATE_HTTP: enabled
+      SERVICES_ENABLE_GUEST_OTP_HTTP: enabled
+      SERVICES_ENABLE_GUEST_SCHEDULE_HTTP: enabled
+      SERVICES_ENABLE_GUEST_STATUS_HTTP: enabled
+      SERVICES_ENABLE_ORGANIZATION_INVENTORY: enabled
+      SERVICES_ENABLE_ORGANIZATION_OFFER_ACTIVATION: enabled
+      SERVICES_ENABLE_ORGANIZATION_OFFER_CREATION: enabled
+      SERVICES_ENABLE_ORGANIZATION_OFFER_EDITING: enabled
+      SERVICES_ENABLE_ORGANIZATION_OFFER_INVENTORY: enabled
+      SERVICES_ENABLE_ORGANIZATION_OFFER_MODERATION_INTAKE: enabled
+      SERVICES_ENABLE_ORGANIZATION_OFFER_MODERATION_STATUS: enabled
+      SERVICES_ENABLE_ORGANIZATION_OFFER_WITHDRAWAL: enabled
+      SERVICES_ENABLE_PROFESSIONAL_OFFER_ACTIVATION: enabled
+      SERVICES_ENABLE_PROFESSIONAL_OFFER_CREATION: enabled
+      SERVICES_ENABLE_PROFESSIONAL_OFFER_EDITING: enabled
+      SERVICES_ENABLE_PROFESSIONAL_OFFER_INVENTORY: enabled
+      SERVICES_ENABLE_PROFESSIONAL_OFFER_MODERATION_INTAKE: enabled
+      SERVICES_ENABLE_PROFESSIONAL_OFFER_MODERATION_STATUS: enabled
+      SERVICES_ENABLE_PROFESSIONAL_OFFER_WITHDRAWAL: enabled
+      SERVICES_ENABLE_PROFILE_APPEALS: enabled
+      SERVICES_ENABLE_PROFILE_PREVIEW: enabled
+      SERVICES_ENABLE_PROFILE_PUBLISH: enabled
+      SERVICES_ENABLE_PUBLIC_REVIEWS_HTTP: enabled
+      SERVICES_ENABLE_PUBLIC_REVIEW_RATING_HTTP: enabled
+      SERVICES_ENABLE_REGISTERED_REQUEST_CREATE_HTTP: enabled
+      SERVICES_ENABLE_REVIEW_REPORT_HTTP: enabled
+      ACCOUNT_LOGIN_BFF_KEY: ${DEMO_LOGIN_KEY:?run node init-journey-env.mjs}
+      ACCOUNT_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
+      GUEST_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
+      ACCOUNT_OTP_HMAC_KEY: ${DEMO_OTP_KEY:?run node init-journey-env.mjs}
+      ACCOUNT_CONTACT_HMAC_KEY: ${DEMO_CONTACT_KEY:?run node init-journey-env.mjs}
+      ACCOUNT_CONTACT_ENCRYPTION_KEY: ${DEMO_ENCRYPTION_KEY:?run node init-journey-env.mjs}
+      ACCOUNT_SESSION_HMAC_KEY: ${DEMO_SESSION_KEY:?run node init-journey-env.mjs}
+      GUEST_REQUEST_HMAC_KEY: ${DEMO_GUEST_REQUEST_KEY:?run node init-journey-env.mjs}
+      GUEST_CONTACT_ENCRYPTION_KEY: ${DEMO_GUEST_CONTACT_KEY:?run node init-journey-env.mjs}
+      GUEST_CANCEL_BFF_HMAC_KEY: ${DEMO_GUEST_CANCEL_BFF_KEY:?run node init-journey-env.mjs}
+      GUEST_CANCEL_LEDGER_HMAC_KEY: ${DEMO_GUEST_CANCEL_LEDGER_KEY:?run node init-journey-env.mjs}
+  web:
+    ports: !reset []
+    depends_on:
+      guest-bridge:
+        condition: service_started
+    command: ["bash", "-ec", "tar -C /app --exclude=.git --exclude=node_modules --exclude=.next --exclude=.env --exclude='.env.*' -cf - . | tar -C /work -xf -; corepack enable; pnpm install --frozen-lockfile; cd apps/web; exec pnpm dev --webpack --hostname 0.0.0.0 --port 3000"]
+    environment:
+      SERVICES_WEB_ORIGIN: http://localhost:3000
+      SERVICES_WEB_ENABLE_ACCOUNT_DEVICES_PAGE: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_HOME: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_LOGIN_BFF: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_LOGIN_UI: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_NOTIFICATIONS: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_OTP_BOOTSTRAP: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_OTP_INIT_BFF: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_OTP_START_HTTP: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_OTP_VERIFY_BFF: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_SCHEDULE: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_SESSION_BFF: enabled
+      SERVICES_WEB_ENABLE_ACCOUNT_SIGNUP: enabled
+      SERVICES_WEB_ENABLE_CUSTOMER_COMPLETION: enabled
+      SERVICES_WEB_ENABLE_CUSTOMER_REQUESTS: enabled
+      SERVICES_WEB_ENABLE_CUSTOMER_REQUEST_CREATE: enabled
+      SERVICES_WEB_ENABLE_CUSTOMER_REVIEWS: enabled
+      SERVICES_WEB_ENABLE_CUSTOMER_REVIEW_ELIGIBILITY: enabled
+      SERVICES_WEB_ENABLE_GUEST_COMPLETION_BFF: enabled
+      SERVICES_WEB_ENABLE_GUEST_COMPLETION_UI: enabled
+      SERVICES_WEB_ENABLE_GUEST_CREATE_HTTP: enabled
+      SERVICES_WEB_ENABLE_GUEST_OTP_BFF: enabled
+      SERVICES_WEB_ENABLE_GUEST_OTP_START_HTTP: enabled
+      SERVICES_WEB_ENABLE_GUEST_OTP_VERIFY_HTTP: enabled
+      SERVICES_WEB_ENABLE_GUEST_SCHEDULE_BFF: enabled
+      SERVICES_WEB_ENABLE_GUEST_SCHEDULE_UI: enabled
+      SERVICES_WEB_ENABLE_GUEST_STATUS_HTTP: enabled
+      SERVICES_WEB_ENABLE_GUEST_WIZARD: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_INVENTORY: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_OFFERS: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_OFFER_ACTIVATION: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_OFFER_CREATION: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_OFFER_EDITING: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_OFFER_INVENTORY: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_OFFER_MODERATION_INTAKE: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_OFFER_MODERATION_STATUS: enabled
+      SERVICES_WEB_ENABLE_ORGANIZATION_OFFER_WITHDRAWAL: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_OFFER_ACTIVATION: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_OFFER_CREATION: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_OFFER_EDITING: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_OFFER_INVENTORY: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_OFFER_MODERATION_INTAKE: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_OFFER_MODERATION_STATUS: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_OFFER_WITHDRAWAL: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_PROFILES: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_PROFILE_APPEALS: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_PROFILE_CREATION: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_PROFILE_EDITING: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_PROFILE_PREVIEW: enabled
+      SERVICES_WEB_ENABLE_PROFESSIONAL_PROFILE_PUBLICATION: enabled
+      SERVICES_WEB_ENABLE_PUBLIC_REVIEWS: enabled
+      SERVICES_WEB_ENABLE_PUBLIC_REVIEW_RATING: enabled
+      SERVICES_WEB_ENABLE_REVIEW_REPORTS: enabled
+      SERVICES_WEB_ENABLE_SELLER_BFF: enabled
+      SERVICES_WEB_ENABLE_SELLER_WORKSPACE: enabled
+      SERVICES_WEB_ACCOUNT_LOGIN_BFF_KEY: ${DEMO_LOGIN_KEY:?run node init-journey-env.mjs}
+      SERVICES_WEB_ACCOUNT_SESSION_KEY: ${DEMO_WEB_SESSION_KEY:?run node init-journey-env.mjs}
+      SERVICES_WEB_ACCOUNT_OTP_PREAUTH_KEY: ${DEMO_PREAUTH_KEY:?run node init-journey-env.mjs}
+      SERVICES_WEB_ACCOUNT_OTP_CHALLENGE_KEY: ${DEMO_CHALLENGE_KEY:?run node init-journey-env.mjs}
+      SERVICES_API_BASE_URL: http://guest-bridge:3011/v1
+      SERVICES_WEB_GUEST_SESSION_KEY: ${DEMO_WEB_GUEST_SESSION_KEY:?run node init-journey-env.mjs}
+      ACCOUNT_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
+      GUEST_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
+      ACCOUNT_CURRENT_TERMS_VERSION: demo-terms-v1
+      ACCOUNT_CURRENT_PRIVACY_VERSION: demo-privacy-v1
+      ACCOUNT_TERMS_TEXT_KK: "Тек синтетикалық жергілікті сынақ."
+      ACCOUNT_TERMS_TEXT_RU: "Только локальный синтетический тест."
+      ACCOUNT_PRIVACY_TEXT_KK: "Нақты жеке деректерді енгізбеңіз."
+      ACCOUNT_PRIVACY_TEXT_RU: "Не вводите реальные персональные данные."
+  ingress:
+    image: node:22-bookworm
+    environment:
+      SERVICES_LOCAL_DEMO: explicit-opt-in
+      # The ingress signs account OTP starts; guest-bridge signs guest OTP starts.
+      ACCOUNT_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
+    volumes:
+      - ./account-demo-ingress.mjs:/demo/ingress.mjs:ro
+    command: ["node", "/demo/ingress.mjs"]
+    depends_on:
+      - web
+    ports:
+      - "127.0.0.1:3000:3000"
+  guest-bridge:
+    image: node:22-bookworm
+    environment:
+      SERVICES_LOCAL_DEMO: explicit-opt-in
+      GUEST_NETWORK_ATTESTATION_KEY: ${DEMO_NETWORK_KEY:?run node init-journey-env.mjs}
+    volumes:
+      - ./guest-otp-bridge.mjs:/demo/guest-otp-bridge.mjs:ro
+    command: ["node", "/demo/guest-otp-bridge.mjs"]
+    depends_on:
+      - backend
+volumes:
+  demo-outbox:

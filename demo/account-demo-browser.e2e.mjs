@@ -23,6 +23,7 @@ try{
   socket.addEventListener('message',receive);socket.send(JSON.stringify({id,method,params}));
  });
  const failures=[];
+ const consoleErrors=[];
  const accountResponses=[];
  const accountRequests=new Map();
  const assets=new Map();
@@ -37,12 +38,15 @@ try{
   if(e.method==='Network.loadingFailed'&&accountRequests.has(p.requestId))accountResponses.push({...accountRequests.get(p.requestId),failed:true});
   if(e.method==='Network.responseReceived'&&assets.has(p.requestId)&&p.response.status>=400)failures.push({asset:assets.get(p.requestId),status:p.response.status});
   if(e.method==='Network.loadingFailed'&&assets.has(p.requestId))failures.push({asset:assets.get(p.requestId),failed:true,blocked:p.blockedReason??null});
+  if(e.method==='Runtime.consoleAPICalled'&&['error','warning'].includes(p.type))consoleErrors.push(p.type+': '+(p.args??[]).map(a=>String(a.value??a.description??'')).join(' ').slice(0,300));
+  if(e.method==='Log.entryAdded'&&['error','warning'].includes(p.entry.level))consoleErrors.push('log '+p.entry.level+': '+String(p.entry.text).slice(0,300)+' '+String(p.entry.url??'').slice(0,120));
   if(e.method==='Runtime.exceptionThrown')failures.push({exception:true,script:p.exceptionDetails.url?.startsWith(origin+'/_next/')?new URL(p.exceptionDetails.url).pathname.slice(0,200):null});
  });
  await send('Network.enable');
  await send('Runtime.enable');
+ await send('Log.enable');
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});assert.ok(!r.exceptionDetails);return r.result.value;};
- const wait=async(expression,label)=>{for(let i=0;i<400;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}const diagnostic=await evaluate(`({ready:document.readyState,signupRadio:!![...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу'),checkboxes:document.querySelectorAll('input[type=checkbox]').length,scripts:document.scripts.length,alert:!!document.querySelector('[role=alert]')})`).catch(()=>null);assert.fail(label+' '+JSON.stringify({ui:diagnostic,assetFailures:failures.slice(0,20),assetRequests:assets.size,accountResponses:accountResponses.slice(-20)}));};
+ const wait=async(expression,label)=>{for(let i=0;i<400;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}const diagnostic=await evaluate(`({ready:document.readyState,signupRadio:!![...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Тіркелу'),checkboxes:document.querySelectorAll('input[type=checkbox]').length,scripts:document.scripts.length,alert:!!document.querySelector('[role=alert]'),nextClient:typeof window.next==='object'?Object.keys(window.next).join(','):null,resources:performance.getEntriesByType('resource').filter(r=>r.name.includes('/_next/')).map(r=>new URL(r.name).pathname.slice(-60)+':'+Math.round(r.duration)+':'+r.responseStatus).slice(0,25),pendingScripts:[...document.scripts].filter(x=>x.src&&!performance.getEntriesByName(x.src).length).map(x=>new URL(x.src).pathname.slice(-60))})`).catch(()=>null);assert.fail(label+' '+JSON.stringify({ui:diagnostic,assetFailures:failures.slice(0,20),assetRequests:assets.size,accountResponses:accountResponses.slice(-20),console:consoleErrors.slice(-15)}));};
  const pointer=async(point)=>{assert.ok(point,'visible pointer target');await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});};
  const click=async(label)=>{const point=await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&!x.disabled);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null;})()`);assert.ok(point,label);await pointer(point);};
  const fill=async(selector,value)=>{assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`),true);await send('Input.insertText',{text:value});};
@@ -54,7 +58,10 @@ try{
   assert.ok(point,'signup label visible');
   await pointer(point);
  };
- for(let attempt=0;attempt<10;attempt++){
+ // A click that lands before the dev client hydrates is lost, and a cold
+ // next dev compile can take far longer than 5s in CI. Keep clicking until
+ // React renders the signup consents or the 60s budget runs out.
+ for(let attempt=0;attempt<120;attempt++){
   if(await evaluate("document.querySelectorAll('input[type=checkbox]').length===2"))break;
   await selectSignup();
   await new Promise(r=>setTimeout(r,500));
@@ -91,7 +98,8 @@ try{
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
  // Select the exact seeded profession if keyboard navigation did not reach it.
- await evaluate(`(()=>{const e=document.querySelector('#profile-profession');if(e.value!==${JSON.stringify(profession)}){e.value=${JSON.stringify(profession)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()`);
+ // Use the native setter so React's controlled select sees the change.
+ await evaluate(`(()=>{const e=document.querySelector('#profile-profession');if(e.value!==${JSON.stringify(profession)}){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(profession)});e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()`);
  await wait(`[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Профиль жасау'&&!x.disabled)`,'profile submission ready');
  await click('Профиль жасау');
  await wait(`!!document.querySelector('article input[id^="title-"]')`,'created profile rendered');
@@ -130,8 +138,18 @@ try{
  assert.ok(!(await send('Network.getCookies',{urls:[origin]})).cookies.some(x=>x.name==='__Host-services_account_web'),'independent cookie jar');
  await send('Page.navigate',{url:origin+'/kk/account/login'});
  await wait('!!document.querySelector("#account-contact")','second login rendered');
- await fill('#account-contact',email);
- await click('Код алу');
+ // As with signup, a click before the fresh page hydrates is lost. Retry until
+ // the code form appears; a server refusal (alert, e.g. resend cooldown) waits
+ // out the cooldown once before retrying.
+ let cooldownWaited=false;
+ for(let attempt=0;attempt<60;attempt++){
+  if(await evaluate('!!document.querySelector("#account-code")'))break;
+  if(!cooldownWaited&&await evaluate('!!document.querySelector("[role=alert]")')){cooldownWaited=true;await new Promise(r=>setTimeout(r,65000));}
+  if(await evaluate('document.querySelector("#account-contact")?.value===""'))await fill('#account-contact',email);
+  const point=await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Код алу'&&!x.disabled);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null;})()`);
+  if(point)await pointer(point);
+  await new Promise(r=>setTimeout(r,1000));
+ }
  await wait('!!document.querySelector("#account-code")','second OTP form');
  const loginOtp=JSON.parse(execFileSync('docker',['compose','--env-file','.env.demo-auth','-f','compose.yaml','-f','compose.auth.yaml','exec','-T','backend','cat','/tmp/services-demo-otp.json'],{encoding:'utf8',timeout:10000}));
  assert.equal(loginOtp.purpose,'SIGN_IN');
@@ -145,7 +163,7 @@ try{
  await wait(`(()=>{const s=document.querySelector('[aria-labelledby="account-device-title"]');return !!s&&s.querySelectorAll('li').length===1&&[...s.querySelectorAll('li span')].some(x=>x.textContent.trim()==='Осы құрылғы')&&!s.querySelector('[role=alert]');})()`,'revoked device removed from fresh inventory');
  ws=secondSocket;
  const revokedStatus=await evaluate(`fetch('/api/account/sessions',{cache:'no-store',credentials:'same-origin'}).then(r=>r.status)`);
- assert.equal(revokedStatus,401,'revoked session loses API access');
+ assert.equal(revokedStatus,401,'revoked session loses API access (got '+revokedStatus+')');
  ws=firstSocket;
  secondSocket.close();
  await send('Target.disposeBrowserContext',{browserContextId},browserSocket);

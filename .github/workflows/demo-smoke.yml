@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: nurgeldiserikbay/services-front
-          ref: 01ba1fddae82b54078c20c5eca30c9510080b04b
+          ref: 0fe00d1472e1365eb41857c6c0d8e60fd169ad63
           path: services-front
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -68,6 +68,13 @@ jobs:
       - name: Verify local account browser flow
         working-directory: services/demo
         run: node account-demo-browser.e2e.mjs
+      - name: Show demo service logs on failure
+        if: failure()
+        working-directory: services/demo
+        run: |
+          if test -f .env.demo-auth; then
+            docker compose --env-file .env.demo-auth -f compose.yaml -f compose.auth.yaml logs --no-color --tail 120 web ingress || true
+          fi
       - name: Tear down disposable stack
         if: always()
         working-directory: services/demo
